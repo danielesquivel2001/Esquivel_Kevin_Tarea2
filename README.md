@@ -1,49 +1,11 @@
-# Semana 1 — Infraestructura reproducible con Bicep
+# Portal de Pedidos — CI/CD y Modo Mantenimiento
+## Modo de mantenimiento (`MAINTENANCE_MODE`)
+La aplicación `portal-pedidos` (`app/main.py`) evalúa la variable de entorno `MAINTENANCE_MODE` al consultar `/salud`:
 
-Ejemplo didáctico original de apoyo a los **tres materiales propios** y la **Tarea 1** de la asignatura *Automatización y Entrega Continua en la Nube*. Mantiene el código en GitHub gratuito y utiliza **exclusivamente el entorno autorizado del laboratorio AZ-400** para operaciones de Azure.
 
-## Estructura
+- `MAINTENANCE_MODE=true`: responde **HTTP 503** con `"estado": "mantenimiento"`.
+https://github.com/danielesquivel2001/Esquivel_Kevin_Tarea2/actions/runs/50687882248/job/156408226731
 
-- `main.bicep`: parámetros, validación de entornos, nombre estable, etiquetas y módulo reutilizable.
-- `modules/storage.bicep`: cuenta StorageV2 de ejemplo con HTTPS y TLS mínimo.
-- `params/dev.bicepparam` y `params/test.bicepparam`: dos configuraciones de entorno.
 
-## Prerrequisitos
-
-1. Git y cuenta gratuita GitHub para versionar el código.
-2. VS Code con extensión Bicep y Azure CLI con Bicep habilitado (o las herramientas disponibles en el laboratorio).
-3. Acceso **asignado por la UDLA** al laboratorio AZ-400 «Deployments using Azure Bicep templates». Los estudiantes no necesitan una suscripción personal.
-
-## Comprobación local (sin crear recursos)
-
-```bash
-az bicep version
-az bicep build --file main.bicep
-az bicep lint --file main.bicep
-az bicep build-params --file params/dev.bicepparam
-```
-
-> `build` y `lint` son comprobaciones locales. No prueban permisos ni existencia del grupo de recursos.
-
-## Comprobación y ejecución en laboratorio autorizado
-
-Reemplazar **`<RG_LAB>`** por el grupo de recursos asignado. Ejecutar solo cuando el laboratorio esté disponible y según sus instrucciones.
-
-```bash
-az account show --output table
-az deployment group validate --resource-group <RG_LAB> --parameters params/dev.bicepparam
-az deployment group what-if --resource-group <RG_LAB> --parameters params/dev.bicepparam
-az deployment group create --resource-group <RG_LAB> --parameters params/dev.bicepparam
-```
-
-Para pruebas repetir con `params/test.bicepparam`, únicamente si el entorno de laboratorio lo permite. Guardar evidencias de compilación, linter, `what-if`, despliegue y nombre final del recurso. Repetir `what-if` para observar si existen cambios previstos.
-
-**Precauciones:** `what-if` presenta una predicción y puede generar falsos positivos; no sustituye la validación final. El despliegue consume recursos del laboratorio. Eliminar recursos **solo** siguiendo la política/instrucciones del laboratorio, nunca borrar el grupo de recursos completo sin autorización.
-
-## Referencias
-
-- Qué es Bicep: https://learn.microsoft.com/es-es/azure/azure-resource-manager/bicep/overview
-- Módulos: https://learn.microsoft.com/es-es/azure/azure-resource-manager/bicep/modules
-- Parámetros: https://learn.microsoft.com/es-es/azure/azure-resource-manager/bicep/parameter-files
-- CLI: https://learn.microsoft.com/es-es/azure/azure-resource-manager/bicep/bicep-cli
-- What-if: https://learn.microsoft.com/es-es/azure/azure-resource-manager/bicep/deploy-what-if
+- `MAINTENANCE_MODE=false` (o no definida): responde **HTTP 200** con `"estado": "activo"`.
+https://github.com/danielesquivel2001/Esquivel_Kevin_Tarea2/actions/runs/50687776259
