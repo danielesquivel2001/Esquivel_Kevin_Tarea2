@@ -14,6 +14,11 @@ name: Integracion continua Comercial Andina
         type: boolean
         required: false
         default: false
+      maintenance_mode:
+        description: "Activar modo mantenimiento (503) en comprobacion de entrega"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -114,8 +119,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-
-  
   probar_app:
     name: Probar aplicacion Python
     runs-on: ubuntu-latest
@@ -152,8 +155,10 @@ jobs:
         run: |
           mkdir -p build/app
 
-          tar -czf build/app/portal-pedidos.tgz \
-            app/main.py app/__init__.py
+          ARCHIVOS="app/main.py"
+          [ -f app/__init__.py ] && ARCHIVOS="$ARCHIVOS app/__init__.py"
+
+          tar -czf build/app/portal-pedidos.tgz $ARCHIVOS
 
           git rev-parse HEAD > build/app/commit.txt
 
@@ -209,6 +214,49 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  comprobar_entrega:
+    name: Comprobar entrega (/salud)
+    needs: [preparar_artefacto]
+    runs-on: ubuntu-latest
+    env:
+      MAINTENANCE_MODE: ${{ inputs.maintenance_mode }}
+
+    steps:
+      - name: Descargar artefacto de entrega
+        uses: actions/download-artifact@v8
+        with:
+          name: entrega-${{ github.sha }}
+          path: entrega
+
+      - name: Preparar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Extraer artefacto y verificar /salud
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime
+          tar -xzf entrega/app/portal-pedidos.tgz -C runtime
+          PORT=8080 APP_ENV=test python runtime/app/main.py >/tmp/app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill $APP_PID 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 15); do
+            CODE=$(curl -s -o /tmp/salud.json -w '%{http_code}' http://127.0.0.1:8080/salud || true)
+            if [ "$CODE" = "200" ] || [ "$CODE" = "503" ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          CODE=$(curl -s -o /tmp/salud.json -w '%{http_code}' http://127.0.0.1:8080/salud)
+          echo "HTTP: $CODE"
+          cat /tmp/salud.json
+          echo ""
+          test "$CODE" = "200"
+          grep -q '"estado": "activo"' /tmp/salud.json
 
   comprobar_imagen:
     name: Comprobar imagen Docker
@@ -299,19 +347,22 @@ jobs:
           docker logs portal-ci 2>&1 || true
           docker rm -f portal-ci || true
 
-          
   publicar_imagen:
     name: Publicar imagen en GHCR
-    needs: [comprobar_imagen, preparar_artefacto]
+    needs: [comprobar_imagen, preparar_artefacto, comprobar_entrega]
 
     if: >-
-      (github.event_name == 'push'
-      && github.ref == 'refs/heads/main')
-      ||
-      (github.event_name == 'workflow_dispatch'
-      && inputs.publicar_imagen
-      && (github.ref == 'refs/heads/main'
-      || github.ref == 'refs/heads/demo/version-candidata'))
+      needs.comprobar_entrega.result == 'success'
+      && (
+        (github.event_name == 'push'
+        && github.ref == 'refs/heads/main')
+        || (
+          github.event_name == 'workflow_dispatch'
+          && inputs.publicar_imagen
+          && (github.ref == 'refs/heads/main'
+          || github.ref == 'refs/heads/demo/version-candidata')
+        )
+      )
 
     runs-on: ubuntu-latest
 
